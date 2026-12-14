@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Voute-Simulator</title>
+<meta name="claude:search" content="Ein Simulator für indirekte LED-Deckenbeleuchtung: eine nächtliche Wohnzimmerecke mit bodentiefem Fenster, abgehängtem Deckenfeld und einem LED-Lichtkranz rundherum. Man wählt WLED-Effekte, Farben, Paletten, Weißtöne, Tempo und Ausrichtung der Voute und sieht die Animation live. Mit grober Leistungsanzeige für ein 24-V-Netzteil.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#111216;--panel:#1b1c22;--line:#2e3039;--ink:#ece8e1;--mute:#a9a59e;--acc:#ff7a59;--on:#1a0d08}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Outfit,system-ui,-apple-system,sans-serif;overflow-x:clip}
+h1{font-size:32px;line-height:1.05;margin:0;font-weight:700}
+h2{font-size:15px;font-weight:600;margin:0 0 8px;color:var(--mute)}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,label:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{padding:18px 16px 12px;max-width:760px;margin:0 auto}
+header p{margin:6px 0 0;color:var(--mute);font-size:15px}
+</style>
+<header>
+<h1>Voute-Simulator</h1>
+<p>WS2805 mit 120 Pixeln: hinten 6 m, rechts 4 m, ein Gledopto mit WLED</p>
+</header>
+
+<style>
+#stage{position:sticky;top:0;z-index:5;background:#0b0c0f;box-shadow:0 10px 24px rgba(0,0,0,.45)}
+#cv{display:block;width:100%;height:320px}
+#bar{display:flex;align-items:center;gap:12px;padding:4px 16px;background:var(--panel);border-top:1px solid var(--line);font-size:15px}
+#bar .nm{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#bar .nm b{font-weight:600}
+#bar .nm span{color:var(--mute)}
+#pp{min-height:44px;min-width:44px;padding:0 12px;border-radius:22px;border:1px solid var(--line);background:transparent}
+.pwr{display:flex;align-items:center;gap:8px;white-space:nowrap;color:var(--mute)}
+.pwr i{display:block;width:56px;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.pwr u{display:block;height:100%;width:0;background:var(--acc)}
+</style>
+<div id="stage">
+<canvas id="cv" aria-label="Wohnzimmerecke bei Nacht mit animiertem LED-Lichtkranz an der Decke"></canvas>
+<div id="bar">
+<div class="nm"><b id="fxn"></b> <span id="fxw"></span></div>
+<span class="pwr" title="Grobe Leistungsschätzung"><span id="pwt">0 W</span><i><u id="pwb"></u></i></span>
+<button id="pp" type="button">Pause</button>
+</div>
+</div>
+
+<style>
+.ctl{padding:18px 16px 40px;display:grid;gap:22px;max-width:760px;margin:0 auto}
+.row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center}
+.pw{min-height:44px;padding:0 20px;border-radius:22px;border:1px solid var(--line);background:var(--panel);font-weight:600}
+.pw[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--on)}
+.sl{display:grid;gap:2px}
+.sl span{display:flex;justify-content:space-between;gap:8px;font-size:15px}
+.sl b{font-weight:600}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--acc)}
+.grp{display:grid;gap:6px;margin-bottom:12px}
+.grp>span{font-size:13px;color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:44px;padding:0 15px;border-radius:22px;border:1px solid var(--line);background:var(--panel);font-size:15px}
+.chip[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--on);font-weight:600}
+.chip i{display:inline-block;width:34px;height:10px;border-radius:5px;margin-right:8px;vertical-align:middle;border:1px solid rgba(255,255,255,.15)}
+.desc{margin:4px 0 0;color:var(--mute);font-size:15px}
+.slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.slot{min-height:52px;display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:12px;border:1px solid var(--line);background:var(--panel);font-size:15px;text-align:left}
+.slot i{flex:none;width:28px;height:28px;border-radius:50%;border:1px solid rgba(255,255,255,.25)}
+.slot[aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.sw{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
+.sw button{width:44px;height:44px;border-radius:50%;border:2px solid rgba(255,255,255,.18);padding:0}
+.cust{position:relative;min-height:44px;padding:0 16px;border-radius:22px;border:1px dashed #4a4c57;display:inline-flex;align-items:center;font-size:15px;cursor:pointer}
+.cust input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{min-height:48px;border:0;background:var(--panel);font-size:15px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--acc);color:var(--on);font-weight:600}
+.note{font-size:13px;color:var(--mute);margin:0}
+</style>
+<main class="ctl">
+<div class="row">
+<button id="pw" class="pw" type="button" aria-pressed="true">An</button>
+<label class="sl"><span>Helligkeit <b id="vbri"></b></span><input id="bri" type="range" min="1" max="100"></label>
+</div>
+
+<section>
+<h2>Effekt</h2>
+<div id="fxl"></div>
+<p id="fxd" class="desc"></p>
+</section>
+
+<section id="colw">
+<h2>Farben</h2>
+<div class="slots" id="slots"></div>
+<div class="sw" id="sw"></div>
+</section>
+
+<section id="palw">
+<h2>Palette</h2>
+<div class="chips" id="pals"></div>
+</section>
+
+<section id="kw">
+<label class="sl"><span>Farbtemperatur <b id="vk"></b></span><input id="k" type="range" min="2700" max="6500" step="100"></label>
+</section>
+
+<section>
+<label class="sl"><span>Tempo <b id="vsp"></b></span><input id="sp" type="range" min="0" max="100"></label>
+<label class="sl"><span>Intensität <b id="vix"></b></span><input id="ix" type="range" min="0" max="100"></label>
+</section>
+
+<section>
+<h2>Ausrichtung der Voute</h2>
+<div class="seg" id="mnt">
+<button type="button" data-m="decke">Decke</button>
+<button type="button" data-m="ecke">45° Ecke</button>
+<button type="button" data-m="wand">Wand</button>
+</div>
+</section>
+
+<p class="note">Simulation: Farben, Lichtverlauf und Leistung sind Näherungen. Die Leistung ist grob nach BTF-Angabe gerechnet (0,1 W pro LED und Kanal, 7 LEDs pro Pixel) und dem 240-W-Netzteil gegenübergestellt. Pixel 0 sitzt links an der Rückwand, der Strip läuft über die Ecke bis nach vorne rechts.</p>
+</main>
+
+<script>
+{
+const N=120,NA=72,NB=48,Q=.3;
+const $=id=>document.getElementById(id);
+const cv=$('cv'),ctx=cv.getContext('2d'),stage=$('stage');
+const lc=document.createElement('canvas'),lx=lc.getContext('2d');
+const buf=new Float32Array(N*3),out=new Float32Array(N*3),from=new Float32Array(N*3);
+let W=0,H=0,dpr=1,G={},PX=[],bgC=null,glC=null,topC=null,t=0,last=0,xf=1,mast=1,st={},act=0;
+let paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const toHex=c=>'#'+c.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
+const hash=(i,k)=>{const s=Math.sin(i*12.9898+k*78.233)*43758.5453;return s-Math.floor(s)};
+function hsv(h,s,v){h=(h%1+1)%1*6;const i=Math.floor(h)%6,f=h-Math.floor(h),p=v*(1-s),q=v*(1-s*f),u=v*(1-s*(1-f));const m=[[v,u,p],[q,v,p],[p,v,u],[p,q,v],[u,p,v],[v,p,q]][i];return [m[0]*255,m[1]*255,m[2]*255]}
+function kel(k){k/=100;let r,g,b;if(k<=66){r=255;g=99.47*Math.log(k)-161.12;b=k<=19?0:138.52*Math.log(k-10)-305.04}else{r=329.7*Math.pow(k-60,-.1332);g=288.12*Math.pow(k-60,-.0755);b=255}return [clamp(r,0,255),clamp(g,0,255),clamp(b,0,255)]}
+const NZ=new Float32Array(512);for(let i=0;i<512;i++)NZ[i]=Math.random();
+const vn=x=>{const i=Math.floor(x),f=x-i,u=f*f*(3-2*f);return NZ[i&511]*(1-u)+NZ[(i+1)&511]*u};
+
+const DEF={fx:'colorwaves',on:true,bri:.8,sp:.45,ix:.5,c:['#ff8a3d','#160a36','#00c2a8'],pal:'sonne',k:2700,mount:'ecke'};
+let S=Object.assign({},DEF);
+try{const s=JSON.parse(localStorage.getItem('voute-sim-1')||'null');if(s)S=Object.assign(S,s)}catch(e){}
+const save=()=>{try{localStorage.setItem('voute-sim-1',JSON.stringify(S))}catch(e){}};
+let col=S.c.map(hex);
+
+const PALS=[['regenbogen','Regenbogen'],['sonne','Sonnenuntergang'],['ozean','Ozean'],['nordlicht','Nordlicht'],['lava','Lava'],['wald','Wald'],['party','Party'],['farben','Deine Farben']];
+const PST={
+ozean:[[0,'#001a3a'],[.35,'#0050a0'],[.6,'#00a0c0'],[.8,'#40d0d0'],[1,'#001a3a']],
+lava:[[0,'#200000'],[.3,'#c00000'],[.55,'#ff5000'],[.75,'#ffc000'],[1,'#200000']],
+wald:[[0,'#0a3010'],[.3,'#208020'],[.6,'#80a020'],[.8,'#40c060'],[1,'#0a3010']],
+sonne:[[0,'#3a0070'],[.3,'#c01080'],[.6,'#ff6020'],[.8,'#ffc040'],[1,'#3a0070']],
+nordlicht:[[0,'#00ff80'],[.35,'#00c0a0'],[.6,'#3060ff'],[.8,'#a040ff'],[1,'#00ff80']],
+party:[[0,'#7000ff'],[.25,'#ff0080'],[.5,'#ff8000'],[.75,'#ffe000'],[1,'#7000ff']]
+};
+const SUN=[[0,'#000000'],[.2,'#5a0500'],[.45,'#ff3c00'],[.7,'#ff9640'],[1,'#ffd7a0']];
+function lut(stops){const L=new Float32Array(768),s=stops.map(([p,c])=>[p,typeof c=='string'?hex(c):c]);for(let i=0;i<256;i++){const x=i/255;let k=0;while(k<s.length-2&&x>s[k+1][0])k++;const [p0,c0]=s[k],[p1,c1]=s[k+1],f=clamp((x-p0)/(p1-p0),0,1);for(let j=0;j<3;j++)L[i*3+j]=c0[j]+(c1[j]-c0[j])*f}return L}
+const LUT={};
+LUT.regenbogen=new Float32Array(768);for(let i=0;i<256;i++)LUT.regenbogen.set(hsv(i/256,1,1),i*3);
+for(const k in PST)LUT[k]=lut(PST[k]);
+const SUNL=lut(SUN);
+const mkUser=()=>{LUT.farben=lut([[0,col[0]],[.33,col[1]],[.66,col[2]],[1,col[0]]])};mkUser();
+let pl=LUT[S.pal]||LUT.sonne;
+const at=(L,x)=>{const i=Math.floor((x%1+1)%1*255)*3;return [L[i],L[i+1],L[i+2]]};
+const pal=x=>at(pl,x);
+const set=(i,c,b=1)=>{buf[i*3]=c[0]*b;buf[i*3+1]=c[1]*b;buf[i*3+2]=c[2]*b};
+const fill=(c,b=1)=>{for(let i=0;i<N;i++)set(i,c,b)};
+const sp=()=>.15+S.sp*1.85,K=()=>S.ix;
+const pers=()=>st.b||(st.b=new Float32Array(N*3));
+
+const FX=[
+{id:'weiss',n:'Weiß (CCT)',w:'Solid, nur Weißkanäle',g:'Licht',d:'Echtes Warm- bis Kaltweiß über die zwei Weißkanäle des WS2805. Dein Alltagslicht, auch das stromsparendste.',u:{k:1},r(){fill(kel(S.k))}},
+{id:'solid',n:'Solid',w:0,g:'Licht',d:'Eine feste Farbe auf dem ganzen Strip.',u:{c:1},r(){fill(col[0])}},
+{id:'candle',n:'Candle Multi',w:102,g:'Licht',d:'Jedes Pixel flackert wie eine eigene Kerze. Tempo: wie unruhig. Intensität: wie stark.',u:{c:1},r(t,dt){st.f=st.f||new Float32Array(N);st.g=st.g||new Float32Array(N);for(let i=0;i<N;i++){if(Math.random()<dt*(1+12*S.sp))st.g[i]=Math.random();st.f[i]+=(st.g[i]-st.f[i])*Math.min(1,dt*9);set(i,col[0],1-K()*.75*st.f[i])}}},
+{id:'sunrise',n:'Sunrise',w:104,g:'Licht',d:'Sonnenaufgang von Tiefrot bis Warmweiß, hier im Zeitraffer. In WLED als Lichtwecker über Minuten einstellbar.',u:{},r(t){const D=8+(1-S.sp)*52,p=clamp((t%(D+4))/D,0,1);fill(at(SUNL,Math.min(p,.999)))}},
+{id:'colorwaves',n:'Colorwaves',w:67,g:'Ruhig',d:'Weiche Farbwellen aus der gewählten Palette ziehen durch den Raum.',u:{p:1},r(t){const s=sp();for(let i=0;i<N;i++){const x=i/N*(.4+1.2*K())-t*.03*s+.08*Math.sin(i*.05+t*.3*s);set(i,pal(x),.5+.5*(.5+.5*Math.sin(i*.15-t*1.2*s)))}}},
+{id:'pacifica',n:'Pacifica',w:101,g:'Ruhig',d:'Ruhige Meereswellen in Blau und Türkis mit hellen Schaumkronen.',u:{},r(t){const L=LUT.ozean,s=sp();for(let i=0;i<N;i++){const x=.5+.22*(Math.sin(i*.05+t*.21*s)+Math.sin(i*.11-t*.13*s)),b=.45+.22*(Math.sin(i*.09+t*.4*s)+Math.sin(i*.031-t*.17*s)),w=Math.max(0,Math.sin(i*.13+t*.5*s)*Math.sin(i*.07-t*.31*s)-.55)*2.2,c=at(L,x);buf[i*3]=c[0]*b+w*90;buf[i*3+1]=c[1]*b+w*170;buf[i*3+2]=c[2]*b+w*190}}},
+{id:'lake',n:'Lake',w:75,g:'Ruhig',d:'Palettenfarben wiegen sich langsam wie Licht auf einem See.',u:{p:1},r(t){const s=sp();for(let i=0;i<N;i++)set(i,pal(i/N*.6+.12*Math.sin(t*.25*s+i*.05)),.35+.65*(.5+.5*Math.sin(i*.11-t*.8*s))*(.7+.3*Math.sin(i*.037+t*.3*s)))}},
+{id:'aurora',n:'Aurora',w:38,g:'Ruhig',d:'Nordlicht: Lichtschleier tauchen auf, wandern und verblassen. Intensität: Anzahl der Schleier.',u:{p:1},r(t,dt){const s=sp();st.w=st.w||[];const n=2+Math.round(K()*6);while(st.w.length<n)st.w.push({c:Math.random()*N,w:6+Math.random()*16,v:(Math.random()-.5)*8,l:4+Math.random()*8,a:0,x:Math.random()});for(const o of st.w){o.a+=dt*s*.6;o.c+=o.v*dt*s*.5}st.w=st.w.filter(o=>o.a<o.l);for(let i=0;i<N;i++){let r=1,g=3,b=8;for(const o of st.w){const e=Math.sin(Math.PI*o.a/o.l)*Math.exp(-(((i-o.c)/o.w)**2)),c=pal(o.x);r+=c[0]*e;g+=c[1]*e;b+=c[2]*e}buf[i*3]=r;buf[i*3+1]=g;buf[i*3+2]=b}}},
+{id:'plasma',n:'Plasma',w:97,g:'Ruhig',d:'Wabernde Farbflecken wie bei einer Plasmalampe.',u:{p:1},r(t){const s=sp();for(let i=0;i<N;i++){const v=Math.sin(i*.09+t*.7*s)+Math.sin(i*.033-t*.45*s)+Math.sin(i*.05+t*.3*s+Math.sin(t*.2));set(i,pal(v/6+.5+t*.01*s),.55+.45*Math.sin(i*.07-t*.5*s+v))}}},
+{id:'clouds',n:'Color Clouds',w:218,g:'Ruhig',d:'Langsam treibende, weiche Farbwolken. Intensität: wie kleinteilig.',u:{p:1},r(t){const s=sp();for(let i=0;i<N;i++){const x=i*(.012+.05*K());set(i,pal(vn(x*3+t*.12*s)*1.3+t*.01*s),.3+.7*vn(x*5-t*.08*s+100))}}},
+{id:'twinklefox',n:'Twinklefox',w:80,g:'Ruhig',d:'Einzelne Pixel glimmen sanft auf und wieder ab. Intensität: wie viele.',u:{p:1},r(t){const s=sp();for(let i=0;i<N;i++){const per=1.2+3*hash(i,1),q=t*s*.45/per+hash(i,2),cy=Math.floor(q),ph=q-cy,tri=ph<.5?ph*2:2-ph*2,on=hash(i*31+cy,3)<.2+.8*K();set(i,pal(hash(i*7+cy,4)),on?tri*tri:0);buf[i*3]+=3;buf[i*3+1]+=2;buf[i*3+2]+=1}}},
+{id:'breathe',n:'Breathe',w:2,g:'Ruhig',d:'Farbe 1 „atmet“ langsam auf und ab über Farbe 2.',u:{c:2},r(t){const l=.06+.94*(.5-.5*Math.cos(t*sp()*1.4));for(let i=0;i<N;i++)for(let c=0;c<3;c++)buf[i*3+c]=col[1][c]+(col[0][c]-col[1][c])*l}},
+{id:'colorloop',n:'Colorloop',w:8,g:'Ruhig',d:'Der ganze Strip läuft gemeinsam durch alle Farben. Intensität: Sättigung.',u:{},r(t){fill(hsv(t*.04*sp(),.35+.65*K(),1))}},
+{id:'rainbow',n:'Rainbow',w:9,g:'Ruhig',d:'Regenbogen über den ganzen Raum, wandert langsam weiter. Intensität: wie oft er sich wiederholt.',u:{},r(t){for(let i=0;i<N;i++)set(i,hsv(i/N*(.25+1.75*K())-t*.06*sp(),1,1))}},
+{id:'scanner',n:'Scanner',w:40,g:'Bewegt',d:'Ein Lichtpunkt mit Schweif pendelt hin und her, „Knight Rider“. Intensität: Schweiflänge.',u:{c:2},r(t,dt){const b=pers(),f=Math.pow(.8+.18*K(),dt*60);for(let j=0;j<b.length;j++)b[j]*=f;let p=(t*.3*sp())%2;p=p<1?p:2-p;const x=p*(N-1);for(let j=Math.floor(x)-1;j<=Math.ceil(x)+1;j++){if(j<0||j>=N)continue;const w=Math.max(0,1-Math.abs(j-x)*.7);for(let c=0;c<3;c++)b[j*3+c]=Math.max(b[j*3+c],col[0][c]*w)}for(let j=0;j<N*3;j++)buf[j]=Math.max(b[j],col[1][j%3]*.25)}},
+{id:'meteor',n:'Meteor',w:76,g:'Bewegt',d:'Ein Meteor zieht durch den Raum und hinterlässt einen funkelnden Schweif.',u:{c:1},r(t,dt){const b=pers(),f=Math.pow(.82+.14*K(),dt*60);for(let j=0;j<N;j++)if(Math.random()<.6)for(let c=0;c<3;c++)b[j*3+c]*=f;const x=(t*N*.22*sp())%(N+40);for(let j=Math.floor(x)-3;j<=Math.floor(x);j++)if(j>=0&&j<N)for(let c=0;c<3;c++)b[j*3+c]=col[0][c];buf.set(b)}},
+{id:'theater',n:'Theater',w:13,g:'Bewegt',d:'Klassisches Lauflicht: ein Pixel an, zwei aus.',u:{c:2},r(t){const k=Math.floor(t*5*sp());for(let i=0;i<N;i++)set(i,(i+k)%3==0?col[0]:col[1])}},
+{id:'wipe',n:'Wipe',w:3,g:'Bewegt',d:'Farbe 1 wischt einmal durch den Raum, dann Farbe 2 hinterher.',u:{c:2},r(t){const p=(t*.22*sp())%2;for(let i=0;i<N;i++)set(i,p<1?(i<p*N?col[0]:col[1]):(i<(p-1)*N?col[1]:col[0]))}},
+{id:'bpm',n:'Bpm',w:68,g:'Bewegt',d:'Palettenfarben pulsieren im Takt durch den Raum.',u:{p:1},r(t){const bt=t*sp()*1.1;for(let i=0;i<N;i++)set(i,pal(i/N+bt*.05),.3+.7*(.5+.5*Math.cos(2*Math.PI*(bt-i/N*(1+2*K())))))}},
+{id:'fire',n:'Fire 2012',w:66,g:'Bewegt',d:'Flammen züngeln von beiden Enden. Intensität: wie viele Funken.',u:{},r(t,dt){const L=60;st.h=st.h||new Float32Array(L);st.a=(st.a||0)+dt*(25+45*S.sp);const h=st.h,cool=25+70*(1-K()),spark=60+170*K();while(st.a>=1){st.a--;for(let k=0;k<L;k++)h[k]=Math.max(0,h[k]-Math.random()*(cool*10/L+2));for(let k=L-1;k>=2;k--)h[k]=(h[k-1]+2*h[k-2])/3;if(Math.random()*255<spark){const y=Math.floor(Math.random()*7);h[y]=Math.min(255,h[y]+160+Math.random()*95)}}for(let i=0;i<N;i++){const v=h[Math.min(i,N-1-i)]/255*3;buf[i*3]=clamp(v,0,1)*255;buf[i*3+1]=clamp(v-1,0,1)*255;buf[i*3+2]=clamp(v-2,0,1)*255}}},
+{id:'fireworks',n:'Fireworks',w:42,g:'Bewegt',d:'Farbkleckse blitzen zufällig auf und verglühen. Intensität: wie oft.',u:{p:1},r(t,dt){const b=pers(),f=Math.pow(.955-.06*S.sp,dt*60);for(let j=0;j<b.length;j++)b[j]*=f;if(Math.random()<dt*(1.5+14*K())){const c=Math.floor(Math.random()*N),q=pal(Math.random());for(let j=c-1;j<=c+1;j++)if(j>=0&&j<N)for(let k=0;k<3;k++)b[j*3+k]=Math.max(b[j*3+k],q[k]*(j==c?1:.5))}buf.set(b)}},
+{id:'strobe',n:'Strobe',w:23,g:'Show',d:'Stroboskop-Blitze in Farbe 1 über Farbe 2. Vorsicht bei lichtempfindlichen Menschen.',u:{c:2},r(t){const per=.08+(1-S.sp)*.9;fill((t%per)<.04?col[0]:col[1],(t%per)<.04?1:.2)}},
+{id:'lightning',n:'Lightning',w:57,g:'Show',d:'Gewitter: kurze, mehrfache Blitze an zufälligen Stellen. Intensität: wie häufig.',u:{c:1},r(t){if(st.n===undefined){st.n=t+.4;st.f=[]}if(t>st.n){const a=Math.floor(Math.random()*N*.8),l=8+Math.floor(Math.random()*40),k=2+Math.floor(Math.random()*3);let s=t;st.f=[];for(let j=0;j<k;j++){const d=.03+Math.random()*.07;st.f.push([s,s+d,a,Math.min(N,a+l),.5+Math.random()*.5]);s+=d+.04+Math.random()*.15}st.n=s+.4+(1-K())*5*Math.random()}fill([0,0,0]);for(const [s,e,a,z,v] of st.f)if(t>=s&&t<e)for(let i=a;i<z;i++)set(i,col[0],v)}},
+{id:'tv',n:'TV Simulator',w:116,g:'Show',d:'Flackert wie ein laufender Fernseher. Gut als Anwesenheitssimulation im Urlaub.',u:{},r(t,dt){if(!st.c){st.c=[40,60,120];st.g=[40,60,120];st.n=0}if(t>st.n){const h=Math.random()<.7?.55+Math.random()*.12:Math.random();st.g=hsv(h,.2+Math.random()*.5,.15+Math.random()*.85);st.n=t+.12+Math.random()*1.5/sp()}const k=1-Math.exp(-dt*14);for(let j=0;j<3;j++)st.c[j]+=(st.g[j]-st.c[j])*k;for(let i=0;i<N;i++)set(i,st.c,.85+.15*Math.sin(i*.3+t*20))}}
+];
+const FXM={};for(const f of FX)FXM[f.id]=f;
+if(!FXM[S.fx])S.fx=DEF.fx;
+const GR=['Licht','Ruhig','Bewegt','Show'];
+const MOUNT={decke:{wash:.22,wa:.5,ca:1},ecke:{wash:.42,wa:.85,ca:.72},wand:{wash:.72,wa:1,ca:.32}};
+const SW=['#ff8a3d','#ff2a1a','#ff3d9a','#8a3dff','#1f5bff','#00c2a8','#2fd14f','#ffd21a','#ffffff','#000000'];
+
+/* scene */
+const poly=(g,p,f)=>{g.beginPath();p.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();if(f){g.fillStyle=f;g.fill()}};
+const rr=(g,x,y,w,h,r)=>{g.beginPath();if(g.roundRect)g.roundRect(x,y,w,h,r);else g.rect(x,y,w,h)};
+const WINS=[[.14,.42],[.56,.86]];
+const wq=(u,v)=>{const x=G.cx+u*(W-G.cx),tp=G.ct+(x-G.cx)*G.m,bt=G.cb+(x-G.cx)*G.mb;return [x,tp+v*(bt-tp)]};
+const yI=x=>{const {ct,g1,cxI,yT,g2}=G;return x<=cxI?ct-g1:ct-g1+(x-cxI)*((yT-g2)-(ct-g1))/(W-cxI)};
+function sky(g,bx,by,bw,bh,seed){const gr=g.createLinearGradient(0,by,0,by+bh);gr.addColorStop(0,'#070e20');gr.addColorStop(.58,'#22305a');gr.addColorStop(.62,'#0b0f19');gr.addColorStop(1,'#0d1119');g.fillStyle=gr;g.fillRect(bx,by,bw,bh);for(let i=0;i<34;i++){g.fillStyle=`rgba(255,255,255,${(.25+.5*hash(i,seed+2)).toFixed(2)})`;g.fillRect(bx+hash(i,seed)*bw,by+hash(i,seed+1)*bh*.5,1.3,1.3)}for(let i=0;i<30;i++){g.fillStyle=`rgba(255,${190+Math.floor(hash(i,seed+7)*50)},120,${(.35+.45*hash(i,seed+8)).toFixed(2)})`;g.fillRect(bx+hash(i,seed+5)*bw,by+bh*(.6+.08*hash(i,seed+6)),1.8,1.8)}}
+function panes(g){const {ct,cb}=G,x0=W*.17,x1=W*.5,f=W*.013,mid=(x0+x1)/2;[[x0+f,mid-f/2],[mid+f/2,x1-f]].forEach(([a,b],k)=>{g.save();g.beginPath();g.rect(a,ct+f,b-a,cb-ct-2*f);g.clip();sky(g,a,ct+f,b-a,cb-ct-2*f,10+k*3);g.restore()});WINS.forEach(([u0,u1],k)=>{const du=.025,um=(u0+u1)/2;[[u0+du,um-du*.4],[um+du*.4,u1-du]].forEach(([a,b],j)=>{const q=[wq(a,.2),wq(b,.2),wq(b,.56),wq(a,.56)],xs=q.map(p=>p[0]),ys=q.map(p=>p[1]);g.save();poly(g,q);g.clip();sky(g,Math.min(...xs),Math.min(...ys),Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys),30+k*5+j);g.restore()})})}
+function room(g){const {ct,cb,cx,yT,yB,mb}=G;
+g.fillStyle='#1c1d22';g.fillRect(0,0,W,H);
+const bw=g.createLinearGradient(0,ct,0,cb);bw.addColorStop(0,'#34353c');bw.addColorStop(1,'#2a2b31');poly(g,[[0,ct],[cx,ct],[cx,cb],[0,cb]],bw);
+const rw=g.createLinearGradient(cx,0,W,0);rw.addColorStop(0,'#2a2b31');rw.addColorStop(1,'#222329');poly(g,[[cx,ct],[W,yT],[W,yB],[cx,cb]],rw);
+const fp=[[0,cb],[cx,cb],[W,yB],[W,H+2],[0,H+2]],fl=g.createLinearGradient(0,cb,0,H);fl.addColorStop(0,'#3c2d21');fl.addColorStop(1,'#251a12');poly(g,fp,fl);
+g.save();poly(g,fp);g.clip();g.strokeStyle='rgba(0,0,0,.22)';g.lineWidth=1;for(let y=cb-W*mb;y<H;y+=H*.04){g.beginPath();g.moveTo(0,y);g.lineTo(W,y+W*mb);g.stroke()}g.restore();
+g.fillStyle='#3e3f46';g.fillRect(0,cb-H*.014,cx,H*.014);poly(g,[[cx,cb-H*.014],[W,yB-H*.022],[W,yB],[cx,cb]],'#3a3b42');
+g.fillStyle='rgba(0,0,0,.2)';g.fillRect(cx-1,ct,2,cb-ct);
+g.fillStyle='#46474e';g.fillRect(W*.17,ct,W*.33,cb-ct);
+WINS.forEach(([u0,u1])=>{poly(g,[wq(u0,.18),wq(u1,.18),wq(u1,.58),wq(u0,.58)],'#46474e');poly(g,[wq(u0-.02,.58),wq(u1+.02,.58),wq(u1+.02,.6),wq(u0-.02,.6)],'#56575e')});
+panes(g);
+g.fillStyle='#3a404c';g.beginPath();g.ellipse(W*.36,cb+H*.11,W*.3,H*.05,0,0,7);g.fill();g.strokeStyle='rgba(255,255,255,.06)';g.lineWidth=2;g.beginPath();g.ellipse(W*.36,cb+H*.11,W*.27,H*.04,0,0,7);g.stroke();
+const px=W*.56,by=cb+H*.025;g.fillStyle='rgba(0,0,0,.35)';g.beginPath();g.ellipse(px,by,W*.035,H*.01,0,0,7);g.fill();
+for(let k=0;k<7;k++){const a=-1.25+k*.42,l=H*(.07+.03*hash(k,9));g.save();g.translate(px,by-H*.06);g.rotate(a);g.fillStyle=k%2?'#2e5a35':'#3f7446';g.beginPath();g.ellipse(0,-l/2,W*.012+H*.006,l/2,0,0,7);g.fill();g.restore()}
+poly(g,[[px-W*.024,by-H*.065],[px+W*.024,by-H*.065],[px+W*.019,by],[px-W*.019,by]],'#6b4630');
+const sy=H*.865;g.fillStyle='#2f3139';for(let k=0;k<3;k++){rr(g,W*(.07+k*.205),sy-H*.04,W*.19,H*.07,14);g.fill()}
+g.fillStyle='#2a2c33';rr(g,W*.04,sy,W*.66,H*.2,18);g.fill();g.fillStyle='#363842';rr(g,W*.04,sy,W*.66,H*.022,10);g.fill()}
+function island(g){const {ct,g1,cxI,yT,g2}=G;poly(g,[[0,0],[W,0],[W,yT-g2],[cxI,ct-g1],[0,ct-g1]],'#16171b');g.strokeStyle='rgba(255,255,255,.08)';g.lineWidth=1;g.beginPath();g.moveTo(0,ct-g1);g.lineTo(cxI,ct-g1);g.lineTo(W,yT-g2);g.stroke();[[.2,.55],[.45,.6],[.7,.4]].forEach(([a,b])=>{const x=a*W,y=(ct-g1)*b;g.fillStyle='#0d0e11';g.beginPath();g.ellipse(x,y,W*.018,W*.008,0,0,7);g.fill();g.strokeStyle='rgba(255,255,255,.14)';g.stroke()})}
+function layer(fn){const c=document.createElement('canvas');c.width=Math.round(W*dpr);c.height=Math.round(H*dpr);const g=c.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);fn(g);return c}
+function layout(){
+W=stage.clientWidth;if(!W)return;H=Math.round(Math.min(W*.95,Math.max(250,innerHeight*.5)));dpr=Math.min(2,devicePixelRatio||1);
+cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);cv.style.height=H+'px';lc.width=Math.ceil(W*Q);lc.height=Math.ceil(H*Q);
+const ct=H*.3,cb=H*.8,cx=W*.62,yT=H*.12,yB=H*1.02;
+G={ct,cb,cx,yT,yB,g1:H*.075,g2:H*.12,cxI:cx-W*.06,m:(yT-ct)/(W-cx),mb:(yB-cb)/(W-cx)};
+PX=[];for(let i=0;i<N;i++){let x0,x1,top,wh,cl;if(i<NA){x0=i/NA*cx;x1=(i+1)/NA*cx;top=ct;wh=cb-ct;cl=G.g1}else{x0=cx+(i-NA)/NB*(W-cx);x1=cx+(i-NA+1)/NB*(W-cx);const xm=(x0+x1)/2;top=ct+(xm-cx)*G.m;wh=cb+(xm-cx)*G.mb-top;cl=top-yI(xm)}PX.push({x0,w:x1-x0+.8,top,wh,cl:Math.max(cl,4)})}
+bgC=layer(room);glC=layer(panes);topC=layer(island)}
+
+/* loop */
+function draw(){if(!bgC)return;const m=MOUNT[S.mount]||MOUNT.ecke;
+ctx.setTransform(dpr,0,0,dpr,0,0);ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1;ctx.drawImage(bgC,0,0,W,H);
+lx.setTransform(1,0,0,1,0,0);lx.clearRect(0,0,lc.width,lc.height);lx.setTransform(Q,0,0,Q,0,0);lx.globalCompositeOperation='lighter';
+let ar=0,ag=0,ab=0;
+for(let i=0;i<N;i++){const r=out[i*3]|0,g=out[i*3+1]|0,b=out[i*3+2]|0;ar+=r;ag+=g;ab+=b;if(r+g+b<3)continue;const p=PX[i],c=r+','+g+','+b,L=p.wh*m.wash,a=lx.createLinearGradient(0,p.top,0,p.top+L);a.addColorStop(0,'rgba('+c+','+m.wa+')');a.addColorStop(.25,'rgba('+c+','+(m.wa*.55)+')');a.addColorStop(1,'rgba('+c+',0)');lx.fillStyle=a;lx.fillRect(p.x0,p.top,p.w,L);const L2=p.cl*1.4,e=lx.createLinearGradient(0,p.top,0,p.top-L2);e.addColorStop(0,'rgba('+c+','+m.ca+')');e.addColorStop(1,'rgba('+c+',0)');lx.fillStyle=e;lx.fillRect(p.x0,p.top-L2,p.w,L2)}
+ctx.globalCompositeOperation='lighter';ctx.imageSmoothingQuality='high';ctx.drawImage(lc,0,0,W,H);
+ctx.globalCompositeOperation='source-over';ctx.globalAlpha=.78;ctx.drawImage(glC,0,0,W,H);ctx.globalAlpha=1;ctx.drawImage(topC,0,0,W,H);
+ar/=N;ag/=N;ab/=N;if(ar+ag+ab>3){ctx.globalCompositeOperation='lighter';const rg=ctx.createRadialGradient(W*.45,G.ct,0,W*.45,G.ct,H*1.1);rg.addColorStop(0,`rgba(${ar|0},${ag|0},${ab|0},.26)`);rg.addColorStop(1,`rgba(${ar|0},${ag|0},${ab|0},0)`);ctx.fillStyle=rg;ctx.fillRect(0,0,W,H);ctx.globalCompositeOperation='source-over'}}
+function loop(now){requestAnimationFrame(loop);const dt=last?Math.min(.05,(now-last)/1000):.016;last=now;
+if(!paused){t+=dt;FXM[S.fx].r(t,dt)}
+mast+=((S.on?1:0)-mast)*Math.min(1,dt*6);xf=Math.min(1,xf+dt/.6);
+const bb=S.bri*mast;let P=0;
+for(let j=0;j<N*3;j++){const v=clamp(buf[j],0,255)*bb;out[j]=xf<1?from[j]+(v-from[j])*xf:v;P+=out[j]/255*.7}
+if(S.fx=='weiss')P=N*.7*bb;
+$('pwt').textContent='≈ '+Math.round(P)+' W';const pb=$('pwb');pb.style.width=Math.min(100,P/240*100)+'%';pb.style.background=P>216?'#ff4a3a':'var(--acc)';
+draw()}
+
+/* ui */
+const palCss=k=>{const L=LUT[k];return 'linear-gradient(90deg,'+[0,.17,.33,.5,.67,.83,1].map(x=>toHex(at(L,Math.min(x,.999)))).join(',')+')'};
+$('fxl').innerHTML=GR.map(g=>`<div class="grp"><span>${g}</span><div class="chips">${FX.filter(f=>f.g==g).map(f=>`<button type="button" class="chip" data-fx="${f.id}">${f.n}</button>`).join('')}</div></div>`).join('');
+$('pals').innerHTML=PALS.map(([k,n])=>`<button type="button" class="chip" data-p="${k}"><i></i>${n}</button>`).join('');
+$('sw').innerHTML=SW.map(c=>`<button type="button" data-c="${c}" style="background:${c}" aria-label="Farbe ${c}"></button>`).join('')+'<label class="cust">Eigene Farbe<input id="cc" type="color"></label>';
+function ui(){const f=FXM[S.fx];
+document.querySelectorAll('[data-fx]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.fx==S.fx));
+document.querySelectorAll('[data-p]').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.p==S.pal);b.firstChild.style.background=palCss(b.dataset.p)});
+document.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m==S.mount));
+$('fxn').textContent=f.n;$('fxw').textContent=typeof f.w=='number'?'WLED-ID '+f.w:f.w;$('fxd').textContent=f.d;
+const nc=f.u.c||0;$('colw').hidden=!nc;if(act>=nc)act=0;
+$('slots').innerHTML=S.c.slice(0,nc).map((c,i)=>`<button type="button" class="slot" data-s="${i}" aria-pressed="${i==act}"><i style="background:${c}"></i>Farbe ${i+1}</button>`).join('');
+$('cc').value=S.c[act];
+$('palw').hidden=!f.u.p;$('kw').hidden=!f.u.k;
+const pw=$('pw');pw.setAttribute('aria-pressed',S.on);pw.textContent=S.on?'An':'Aus';
+$('bri').value=Math.round(S.bri*100);$('vbri').textContent=Math.round(S.bri*100)+' %';
+$('sp').value=Math.round(S.sp*100);$('vsp').textContent=Math.round(S.sp*100)+' %';
+$('ix').value=Math.round(S.ix*100);$('vix').textContent=Math.round(S.ix*100)+' %';
+$('k').value=S.k;$('vk').textContent=S.k+' K';
+$('pp').textContent=paused?'Weiter':'Pause';
+pl=LUT[S.pal]||LUT.sonne}
+const setCol=c=>{S.c[act]=c;col=S.c.map(hex);mkUser();ui();save()};
+$('fxl').addEventListener('click',e=>{const b=e.target.closest('[data-fx]');if(!b||b.dataset.fx==S.fx)return;from.set(out);xf=0;st={};S.fx=b.dataset.fx;ui();save()});
+$('pals').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(!b)return;S.pal=b.dataset.p;ui();save()});
+$('slots').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(!b)return;act=+b.dataset.s;ui()});
+$('sw').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(b)setCol(b.dataset.c)});
+$('cc').addEventListener('input',e=>setCol(e.target.value));
+$('mnt').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;S.mount=b.dataset.m;ui();save()});
+$('pw').addEventListener('click',()=>{S.on=!S.on;ui();save()});
+$('pp').addEventListener('click',()=>{paused=!paused;ui()});
+[['bri','bri',.01],['sp','sp',.01],['ix','ix',.01],['k','k',1]].forEach(([id,key,f])=>$(id).addEventListener('input',e=>{S[key]=+e.target.value*f;if(key=='bri')S.bri=Math.max(.01,S.bri);ui();save()}));
+const ro=new ResizeObserver(()=>{if(stage.clientWidth!==W)layout()});ro.observe(stage);
+layout();ui();
+if(paused)FXM[S.fx].r(t,.016);
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
